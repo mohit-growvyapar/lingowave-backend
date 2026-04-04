@@ -28,4 +28,5 @@ export class Chapter {
 
   @CreateDateColumn()
   createdAt!: Date;
+  
 }
