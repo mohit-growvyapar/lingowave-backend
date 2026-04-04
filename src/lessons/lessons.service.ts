@@ -1,0 +1,184 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Chapter } from './chapter.entity';
+import { Lesson } from './lesson.entity';
+import { UserProgress } from './user-progress.entity';
+import { UsersService } from '../users/users.service';
+
+@Injectable()
+export class LessonsService {
+  constructor(
+    @InjectRepository(Chapter)
+    private chapterRepo: Repository<Chapter>,
+    @InjectRepository(Lesson)
+    private lessonRepo: Repository<Lesson>,
+    @InjectRepository(UserProgress)
+    private progressRepo: Repository<UserProgress>,
+    private usersService: UsersService,
+  ) {}
+
+  // Get all chapters with user progress
+  async getChapters(userId: number) {
+    const chapters = await this.chapterRepo.find({
+      where: { isActive: true },
+      order: { order: 'ASC' },
+      relations: ['lessons'],
+    });
+
+    const progress = await this.progressRepo.find({ where: { userId } });
+
+    return chapters.map((chapter, index) => {
+      const chapterLessons = chapter.lessons || [];
+      const completedLessons = progress.filter(
+        p => p.chapterId === chapter.id && p.completed
+      ).length;
+      const xpEarned = progress
+        .filter(p => p.chapterId === chapter.id)
+        .reduce((sum, p) => sum + p.xpEarned, 0);
+      const totalXp = chapterLessons.reduce((sum, l) => sum + l.xpReward, 0);
+      const isUnlocked = index === 0 || this.isPrevChapterComplete(chapters[index - 1], progress);
+
+      return {
+        id: chapter.id,
+        title: chapter.title,
+        titleHindi: chapter.titleHindi,
+        description: chapter.description,
+        order: chapter.order,
+        totalLessons: chapterLessons.length,
+        completedLessons,
+        xpEarned,
+        totalXp,
+        isUnlocked,
+        isCompleted: completedLessons === chapterLessons.length && chapterLessons.length > 0,
+      };
+    });
+  }
+
+  private isPrevChapterComplete(prevChapter: Chapter, progress: UserProgress[]) {
+    if (!prevChapter?.lessons) return false;
+    const completed = progress.filter(
+      p => p.chapterId === prevChapter.id && p.completed
+    ).length;
+    return completed === prevChapter.lessons.length;
+  }
+
+  // Get lessons in a chapter
+  async getChapterLessons(chapterId: number, userId: number) {
+    const chapter = await this.chapterRepo.findOne({
+      where: { id: chapterId },
+      relations: ['lessons'],
+    });
+    if (!chapter) throw new NotFoundException('Chapter not found');
+
+    const progress = await this.progressRepo.find({ where: { userId, chapterId } });
+
+    const lessons = (chapter.lessons || [])
+      .sort((a, b) => a.order - b.order)
+      .map((lesson, index) => {
+        const lessonProgress = progress.find(p => p.lessonId === lesson.id);
+        const prevCompleted = index === 0 || progress.find(
+          p => p.lessonId === chapter.lessons[index - 1]?.id && p.completed
+        );
+        return {
+          id: lesson.id,
+          title: lesson.title,
+          titleHindi: lesson.titleHindi,
+          type: lesson.type,
+          order: lesson.order,
+          xpReward: lesson.xpReward,
+          coinsReward: lesson.coinsReward,
+          isUnlocked: index === 0 || !!prevCompleted,
+          isCompleted: lessonProgress?.completed || false,
+          score: lessonProgress?.score || 0,
+        };
+      });
+
+    return { chapter, lessons };
+  }
+
+  // Complete a lesson
+  async completeLesson(userId: number, lessonId: number, score: number) {
+    const lesson = await this.lessonRepo.findOne({ where: { id: lessonId } });
+    if (!lesson) throw new NotFoundException('Lesson not found');
+
+    const user = await this.usersService.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+
+    let progress = await this.progressRepo.findOne({ where: { userId, lessonId } });
+    const isFirstCompletion = !progress?.completed;
+
+    if (progress) {
+      progress.timesAttempted += 1;
+      progress.score = Math.max(progress.score, score);
+      if (!progress.completed && score >= 70) {
+        progress.completed = true;
+        progress.xpEarned = lesson.xpReward;
+        progress.coinsEarned = lesson.coinsReward;
+      }
+      await this.progressRepo.save(progress);
+    } else {
+      const completed = lesson.type === 'lesson' ? true : score >= 70;
+      progress = this.progressRepo.create({
+        userId,
+        lessonId,
+        chapterId: lesson.chapterId,
+        score,
+        completed,
+        timesAttempted: 1,
+        xpEarned: completed ? lesson.xpReward : 0,
+        coinsEarned: completed ? lesson.coinsReward : 0,
+      });
+      await this.progressRepo.save(progress);
+    }
+
+    // Update user XP and coins on first completion
+    if (isFirstCompletion && progress.completed) {
+      const newXp = user.xp + lesson.xpReward;
+      const newLevel = Math.floor(newXp / 500) + 1; // level up every 500 XP
+      await this.usersService.update(userId, {
+        xp: newXp,
+        level: newLevel,
+        coins: user.coins + lesson.coinsReward,
+      });
+    }
+
+    return {
+      completed: progress.completed,
+      score,
+      xpEarned: progress.completed && isFirstCompletion ? lesson.xpReward : 0,
+      coinsEarned: progress.completed && isFirstCompletion ? lesson.coinsReward : 0,
+      message: progress.completed ? 'Lesson completed! 🎉' : 'Keep practicing!',
+    };
+  }
+
+  // Get user stats
+  async getStats(userId: number) {
+    const user = await this.usersService.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+
+    const completedLessons = await this.progressRepo.count({
+      where: { userId, completed: true },
+    });
+
+    return {
+      xp: user.xp,
+      level: user.level,
+      coins: user.coins,
+      streakDays: user.streakDays,
+      completedLessons,
+    };
+  }
+
+  // Seed chapter
+  async createChapter(data: Partial<Chapter>) {
+    const chapter = this.chapterRepo.create(data);
+    return this.chapterRepo.save(chapter);
+  }
+
+  // Seed lesson
+  async createLesson(data: Partial<Lesson>) {
+    const lesson = this.lessonRepo.create(data);
+    return this.lessonRepo.save(lesson);
+  }
+}
