@@ -50,4 +50,16 @@ export class LessonsController {
 getUserProgress(@Request() req) {
   return this.lessonsService.getUserProgressForRestore(req.user.id);
 }
+
+@UseGuards(JwtAuthGuard)
+@Post(':id/complete')
+completeLesson(
+  @Request() req,
+  @Param('id') id: string,
+  @Body() body: { score: number; chapterId?: number },
+) {
+  return this.lessonsService.completeLesson(
+    req.user.id, +id, body.score, body.chapterId
+  );
+}
 }
