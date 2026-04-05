@@ -24,16 +24,6 @@ export class LessonsController {
     return this.lessonsService.getStats(req.user.id);
   }
 
-  @UseGuards(JwtAuthGuard)
-  @Post(':id/complete')
-  completeLesson(
-    @Request() req,
-    @Param('id') id: string,
-    @Body() body: { score: number },
-  ) {
-    return this.lessonsService.completeLesson(req.user.id, +id, body.score);
-  }
-
   // Seed endpoints (use during development)
   @Post('seed/chapter')
   createChapter(@Body() body: any) {
