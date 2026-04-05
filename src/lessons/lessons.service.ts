@@ -181,4 +181,11 @@ export class LessonsService {
     const lesson = this.lessonRepo.create(data);
     return this.lessonRepo.save(lesson);
   }
+
+  async getUserProgressForRestore(userId: number) {
+  const progress = await this.progressRepo.find({
+    where: { userId },
+  });
+  return progress;
+}
 }

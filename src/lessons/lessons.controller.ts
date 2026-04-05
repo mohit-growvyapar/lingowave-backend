@@ -44,4 +44,10 @@ export class LessonsController {
   createLesson(@Body() body: any) {
     return this.lessonsService.createLesson(body);
   }
+
+@UseGuards(JwtAuthGuard)
+@Get('progress')
+getUserProgress(@Request() req) {
+  return this.lessonsService.getUserProgressForRestore(req.user.id);
+}
 }
