@@ -8,7 +8,7 @@ export class UsersService {
   constructor(
     @InjectRepository(User)
     private usersRepository: Repository<User>,
-  ) {}
+  ) { }
 
   async findByEmail(email: string): Promise<User | null> {
     return this.usersRepository.findOne({ where: { email } });
@@ -26,5 +26,13 @@ export class UsersService {
   async update(id: number, data: Partial<User>): Promise<User | null> {
     await this.usersRepository.update(id, data);
     return this.findById(id);
-    }
+  }
+
+  async getLeaderboard(): Promise<any[]> {
+    return this.usersRepository.find({
+      select: ['id', 'name', 'xp', 'level', 'streakDays'],
+      order: { xp: 'DESC' },
+      take: 50,
+    });
+  }
 }

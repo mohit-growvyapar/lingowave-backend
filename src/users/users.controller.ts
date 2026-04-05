@@ -4,7 +4,7 @@ import { UsersService } from './users.service';
 
 @Controller('users')
 export class UsersController {
-  constructor(private usersService: UsersService) {}
+  constructor(private usersService: UsersService) { }
 
   @UseGuards(JwtAuthGuard)
   @Get('profile')
@@ -22,5 +22,11 @@ export class UsersController {
     if (!updated) throw new NotFoundException('User not found');
     const { password, ...result } = updated;
     return result;
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('leaderboard')
+  getLeaderboard() {
+    return this.usersService.getLeaderboard();
   }
 }
