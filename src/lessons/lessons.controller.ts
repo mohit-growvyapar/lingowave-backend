@@ -24,7 +24,25 @@ export class LessonsController {
     return this.lessonsService.getStats(req.user.id);
   }
 
-  // Seed endpoints (use during development)
+  @UseGuards(JwtAuthGuard)
+  @Get('progress')
+  getUserProgress(@Request() req) {
+    return this.lessonsService.getUserProgressForRestore(req.user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post(':id/complete')
+  completeLesson(
+    @Request() req,
+    @Param('id') id: string,
+    @Body() body: { score: number; chapterId?: number },
+  ) {
+    return this.lessonsService.completeLesson(
+      req.user.id, +id, body.score, body.chapterId
+    );
+  }
+
+  // Seed endpoints — keep at bottom
   @Post('seed/chapter')
   createChapter(@Body() body: any) {
     return this.lessonsService.createChapter(body);
@@ -34,22 +52,4 @@ export class LessonsController {
   createLesson(@Body() body: any) {
     return this.lessonsService.createLesson(body);
   }
-
-@UseGuards(JwtAuthGuard)
-@Get('progress')
-getUserProgress(@Request() req) {
-  return this.lessonsService.getUserProgressForRestore(req.user.id);
-}
-
-@UseGuards(JwtAuthGuard)
-@Post(':id/complete')
-completeLesson(
-  @Request() req,
-  @Param('id') id: string,
-  @Body() body: { score: number; chapterId?: number },
-) {
-  return this.lessonsService.completeLesson(
-    req.user.id, +id, body.score, body.chapterId
-  );
-}
 }
