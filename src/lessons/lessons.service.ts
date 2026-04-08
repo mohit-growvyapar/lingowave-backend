@@ -98,85 +98,107 @@ export class LessonsService {
   }
 
   // Complete a lesson
- async completeLesson(userId: number, lessonId: number, score: number, chapterId?: number) {
+async completeLesson(
+  userId: number,
+  lessonId: number,
+  score: number,
+  chapterId?: number,
+) {
   try {
     const user = await this.usersService.findById(userId);
-  if (!user) throw new NotFoundException('User not found');
+    if (!user) throw new NotFoundException('User not found');
 
-  // ── Find or create lesson ─────────────────────────────
-  let lesson = await this.lessonRepo.findOne({ where: { id: lessonId } });
-  
-  if (!lesson) {
-    // Create a placeholder lesson if it doesn't exist
-          console.log(`Creating placeholder lesson: id=${lessonId}, chapterId=${chapterId}`);
+    let lesson = await this.lessonRepo.findOne({ where: { id: lessonId } });
 
-    lesson = this.lessonRepo.create({
-      id: lessonId,
-      title: `Lesson ${lessonId}`,
-      titleHindi: `पाठ ${lessonId}`,
-      type: 'lesson',
-      xpReward: 20,
-      coinsReward: 0,
-      chapterId: chapterId || 1,
-      order: lessonId,
-    });
-    await this.lessonRepo.save(lesson);
-          console.log(`Lesson created successfully`);
+    if (!lesson) {
+      const targetChapterId = chapterId || 1;
 
-  }
+      // ── Create chapter if not exists ──────────────────
+      let chapter = await this.chapterRepo.findOne({
+        where: { id: targetChapterId }
+      });
 
-  let progress = await this.progressRepo.findOne({
-    where: { userId, lessonId },
-  });
-  const isFirstCompletion = !progress?.completed;
+      if (!chapter) {
+        console.log(`Creating placeholder chapter: id=${targetChapterId}`);
+        chapter = this.chapterRepo.create({
+          id: targetChapterId,
+          title: `Chapter ${targetChapterId}`,
+          titleHindi: `अध्याय ${targetChapterId}`,
+          description: `Chapter ${targetChapterId}`,
+          order: targetChapterId,
+          xpReward: 280,
+          isActive: true,
+        });
+        await this.chapterRepo.save(chapter);
+        console.log(`Chapter created: id=${targetChapterId}`);
+      }
 
-  if (progress) {
-    progress.timesAttempted += 1;
-    progress.score = Math.max(progress.score, score);
-    if (!progress.completed && score >= 70) {
-      progress.completed = true;
-      progress.xpEarned = lesson.xpReward;
-      progress.coinsEarned = lesson.coinsReward;
+      // ── Create lesson ─────────────────────────────────
+      console.log(`Creating placeholder lesson: id=${lessonId}`);
+      lesson = this.lessonRepo.create({
+        id: lessonId,
+        title: `Lesson ${lessonId}`,
+        titleHindi: `पाठ ${lessonId}`,
+        type: 'lesson',
+        xpReward: 20,
+        coinsReward: 0,
+        chapterId: targetChapterId,
+        order: lessonId,
+      });
+      await this.lessonRepo.save(lesson);
+      console.log(`Lesson created: id=${lessonId}`);
     }
-    await this.progressRepo.save(progress);
-  } else {
-    const completed = lesson.type === 'lesson' ? true : score >= 70;
-    progress = this.progressRepo.create({
-      userId,
-      lessonId,
-      chapterId: lesson.chapterId,
+
+    let progress = await this.progressRepo.findOne({
+      where: { userId, lessonId },
+    });
+    const isFirstCompletion = !progress?.completed;
+
+    if (progress) {
+      progress.timesAttempted += 1;
+      progress.score = Math.max(progress.score, score);
+      if (!progress.completed && score >= 70) {
+        progress.completed = true;
+        progress.xpEarned = lesson.xpReward;
+        progress.coinsEarned = lesson.coinsReward;
+      }
+      await this.progressRepo.save(progress);
+    } else {
+      const completed = lesson.type === 'lesson' ? true : score >= 70;
+      progress = this.progressRepo.create({
+        userId,
+        lessonId,
+        chapterId: chapterId || lesson.chapterId,
+        score,
+        completed,
+        timesAttempted: 1,
+        xpEarned: completed ? lesson.xpReward : 0,
+        coinsEarned: completed ? lesson.coinsReward : 0,
+      });
+      await this.progressRepo.save(progress);
+    }
+
+    if (isFirstCompletion && progress.completed) {
+      const newXp = user.xp + lesson.xpReward;
+      const newLevel = Math.floor(newXp / 500) + 1;
+      await this.usersService.update(userId, {
+        xp: newXp,
+        level: newLevel,
+        coins: user.coins + lesson.coinsReward,
+      });
+    }
+
+    return {
+      completed: progress.completed,
       score,
-      completed,
-      timesAttempted: 1,
-      xpEarned: completed ? lesson.xpReward : 0,
-      coinsEarned: completed ? lesson.coinsReward : 0,
-    });
-    await this.progressRepo.save(progress);
-  }
-
-  // Update user XP and coins on first completion
-  if (isFirstCompletion && progress.completed) {
-    const newXp = user.xp + lesson.xpReward;
-    const newLevel = Math.floor(newXp / 500) + 1;
-    await this.usersService.update(userId, {
-      xp: newXp,
-      level: newLevel,
-      coins: user.coins + lesson.coinsReward,
-    });
-  }
-
-  return {
-    completed: progress.completed,
-    score,
-    xpEarned: progress.completed && isFirstCompletion ? lesson.xpReward : 0,
-    coinsEarned: progress.completed && isFirstCompletion ? lesson.coinsReward : 0,
-    message: progress.completed ? 'Lesson completed! 🎉' : 'Keep practicing!',
-  };
-    
+      xpEarned: progress.completed && isFirstCompletion ? lesson.xpReward : 0,
+      coinsEarned: progress.completed && isFirstCompletion ? lesson.coinsReward : 0,
+      message: progress.completed ? 'Lesson completed! 🎉' : 'Keep practicing!',
+    };
   } catch (error) {
     console.error('Error completing lesson:', error);
+    throw error;
   }
-  
 }
 
   // Get user stats
