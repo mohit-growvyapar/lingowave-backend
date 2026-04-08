@@ -114,39 +114,54 @@ async completeLesson(
       const targetChapterId = chapterId || 1;
 
       // ── Create chapter if not exists ──────────────────
-      let chapter = await this.chapterRepo.findOne({
+      const chapter = await this.chapterRepo.findOne({
         where: { id: targetChapterId }
       });
 
       if (!chapter) {
         console.log(`Creating placeholder chapter: id=${targetChapterId}`);
-        chapter = this.chapterRepo.create({
-          id: targetChapterId,
-          title: `Chapter ${targetChapterId}`,
-          titleHindi: `अध्याय ${targetChapterId}`,
-          description: `Chapter ${targetChapterId}`,
-          order: targetChapterId,
-          xpReward: 280,
-          isActive: true,
-        });
-        await this.chapterRepo.save(chapter);
+        await this.chapterRepo
+          .createQueryBuilder()
+          .insert()
+          .into('chapters')
+          .values({
+            id: targetChapterId,
+            title: `Chapter ${targetChapterId}`,
+            titleHindi: `अध्याय ${targetChapterId}`,
+            description: `Chapter ${targetChapterId}`,
+            order: targetChapterId,
+            xpReward: 280,
+            isActive: true,
+          })
+          .orIgnore()
+          .execute();
         console.log(`Chapter created: id=${targetChapterId}`);
       }
 
-      // ── Create lesson ─────────────────────────────────
+      // ── Create lesson using QueryBuilder ──────────────
       console.log(`Creating placeholder lesson: id=${lessonId}`);
-      lesson = this.lessonRepo.create({
-        id: lessonId,
-        title: `Lesson ${lessonId}`,
-        titleHindi: `पाठ ${lessonId}`,
-        type: 'lesson',
-        xpReward: 20,
-        coinsReward: 0,
-        chapterId: targetChapterId,
-        order: lessonId,
-      });
-      await this.lessonRepo.save(lesson);
+      await this.lessonRepo
+        .createQueryBuilder()
+        .insert()
+        .into('lessons')
+        .values({
+          id: lessonId,
+          title: `Lesson ${lessonId}`,
+          titleHindi: `पाठ ${lessonId}`,
+          type: 'lesson',
+          xpReward: 20,
+          coinsReward: 0,
+          chapterId: targetChapterId,
+          order: lessonId,
+          isActive: true,
+        })
+        .orIgnore()
+        .execute();
       console.log(`Lesson created: id=${lessonId}`);
+
+      // ── Fetch the created lesson ───────────────────────
+      lesson = await this.lessonRepo.findOne({ where: { id: lessonId } });
+      if (!lesson) throw new Error(`Failed to create lesson ${lessonId}`);
     }
 
     let progress = await this.progressRepo.findOne({
