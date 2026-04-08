@@ -99,7 +99,8 @@ export class LessonsService {
 
   // Complete a lesson
  async completeLesson(userId: number, lessonId: number, score: number, chapterId?: number) {
-  const user = await this.usersService.findById(userId);
+  try {
+    const user = await this.usersService.findById(userId);
   if (!user) throw new NotFoundException('User not found');
 
   // ── Find or create lesson ─────────────────────────────
@@ -107,6 +108,8 @@ export class LessonsService {
   
   if (!lesson) {
     // Create a placeholder lesson if it doesn't exist
+          console.log(`Creating placeholder lesson: id=${lessonId}, chapterId=${chapterId}`);
+
     lesson = this.lessonRepo.create({
       id: lessonId,
       title: `Lesson ${lessonId}`,
@@ -118,6 +121,8 @@ export class LessonsService {
       order: lessonId,
     });
     await this.lessonRepo.save(lesson);
+          console.log(`Lesson created successfully`);
+
   }
 
   let progress = await this.progressRepo.findOne({
@@ -167,6 +172,11 @@ export class LessonsService {
     coinsEarned: progress.completed && isFirstCompletion ? lesson.coinsReward : 0,
     message: progress.completed ? 'Lesson completed! 🎉' : 'Keep practicing!',
   };
+    
+  } catch (error) {
+    console.error('Error completing lesson:', error);
+  }
+  
 }
 
   // Get user stats
