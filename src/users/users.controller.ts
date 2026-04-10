@@ -1,4 +1,4 @@
-import { Controller, Get, Put, Body, UseGuards, Request, NotFoundException } from '@nestjs/common';
+import { Controller, Get, Put, Post, Body, UseGuards, Request, NotFoundException } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { UsersService } from './users.service';
 
@@ -28,5 +28,22 @@ export class UsersController {
   @Get('leaderboard')
   getLeaderboard() {
     return this.usersService.getLeaderboard();
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('premium')
+  async setPremium(@Request() req, @Body() body: { isPremium: boolean }) {
+    await this.usersService.update(req.user.id, {
+      isPremium: body.isPremium,
+    });
+    return { success: true, isPremium: body.isPremium };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('premium/status')
+  async getPremiumStatus(@Request() req) {
+    const user = await this.usersService.findById(req.user.id);
+    if (!user) throw new NotFoundException('User not found');
+    return { isPremium: user.isPremium };
   }
 }
