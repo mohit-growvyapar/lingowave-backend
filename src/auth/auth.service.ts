@@ -1,5 +1,7 @@
 import { Injectable, ConflictException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
+import { OAuth2Client } from 'google-auth-library';
 import { UsersService } from '../users/users.service';
 import { SignupDto } from './dto/signup.dto';
 import { LoginDto } from './dto/login.dto';
@@ -9,11 +11,18 @@ import { MailService } from './mail.service';
 
 @Injectable()
 export class AuthService {
+  private googleClient: OAuth2Client;
+
   constructor(
     private usersService: UsersService,
     private jwtService: JwtService,
       private mailService: MailService,
-  ) {}
+      private configService: ConfigService,
+  ) {
+    this.googleClient = new OAuth2Client(
+      this.configService.get<string>('GOOGLE_CLIENT_ID'),
+    );
+  }
 
   async signup(dto: SignupDto) {
     const existing = await this.usersService.findByEmail(dto.email);
@@ -77,16 +86,41 @@ async resetPassword(email: string, code: string, newPassword: string) {
   return { message: 'Password reset successful' };
 }
 
-async googleAuth(googleUser: { email: string; name: string; googleId: string }) {
-  // Check if user exists
-  let user = await this.usersService.findByEmail(googleUser.email);
+async googleAuth(idToken: string) {
+  if (!idToken) {
+    throw new UnauthorizedException('Missing Google ID token');
+  }
 
+  // Verify the token with Google. This guarantees the email/identity is real
+  // and was issued for THIS app — the client can no longer assert an arbitrary
+  // email or googleId.
+  let payload: import('google-auth-library').TokenPayload | undefined;
+  try {
+    const ticket = await this.googleClient.verifyIdToken({
+      idToken,
+      audience: this.configService.get<string>('GOOGLE_CLIENT_ID'),
+    });
+    payload = ticket.getPayload();
+  } catch {
+    throw new UnauthorizedException('Invalid Google ID token');
+  }
+
+  if (!payload?.email || !payload.email_verified) {
+    throw new UnauthorizedException('Google account email not verified');
+  }
+
+  const email = payload.email;
+  const name = payload.name ?? email.split('@')[0];
+  const googleId = payload.sub;
+
+  let user = await this.usersService.findByEmail(email);
   if (!user) {
-    // Create new user without password
+    // Create new user; password is a non-usable placeholder derived from the
+    // verified Google subject id.
     user = await this.usersService.create({
-      email: googleUser.email,
-      name: googleUser.name,
-      password: await bcrypt.hash(googleUser.googleId, 10),
+      email,
+      name,
+      password: await bcrypt.hash(googleId, 10),
     });
   }
 

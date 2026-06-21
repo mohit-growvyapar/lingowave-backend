@@ -1,6 +1,7 @@
-import { Controller, Get, Put, Post, Body, UseGuards, Request, NotFoundException } from '@nestjs/common';
+import { Controller, Get, Put, Post, Body, UseGuards, Request, NotFoundException, BadRequestException } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { UsersService } from './users.service';
+import { sanitizeUser } from './user.entity';
 
 @Controller('users')
 export class UsersController {
@@ -11,17 +12,18 @@ export class UsersController {
   async getProfile(@Request() req) {
     const user = await this.usersService.findById(req.user.id);
     if (!user) throw new NotFoundException('User not found');
-    const { password, ...result } = user;
-    return result;
+    return sanitizeUser(user);
   }
 
   @UseGuards(JwtAuthGuard)
   @Put('profile')
   async updateProfile(@Request() req, @Body() body: { name?: string }) {
-    const updated = await this.usersService.update(req.user.id, body);
+    // Only allow the user to change their own display name.
+    const updated = await this.usersService.update(req.user.id, {
+      name: body.name,
+    });
     if (!updated) throw new NotFoundException('User not found');
-    const { password, ...result } = updated;
-    return result;
+    return sanitizeUser(updated);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -45,5 +47,17 @@ export class UsersController {
     const user = await this.usersService.findById(req.user.id);
     if (!user) throw new NotFoundException('User not found');
     return { isPremium: user.isPremium };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('fcm-token')
+  async saveFcmToken(
+    @Request() req,
+    @Body() body: { token?: string; fcmToken?: string },
+  ) {
+    const token = body.token ?? body.fcmToken;
+    if (!token) throw new BadRequestException('Missing FCM token');
+    await this.usersService.update(req.user.id, { fcmToken: token });
+    return { success: true };
   }
 }

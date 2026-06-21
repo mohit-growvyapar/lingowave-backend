@@ -46,4 +46,22 @@ export class User {
 
     @Column({ nullable: true })
     resetCodeExpiry!: Date;
+
+    @Column({ nullable: true })
+    fcmToken!: string;
+}
+
+/**
+ * Strips secret/internal fields before returning a user to a client.
+ * Never expose password, reset codes, or the push token.
+ */
+export function sanitizeUser(user: User) {
+    const {
+        password,
+        resetCode,
+        resetCodeExpiry,
+        fcmToken,
+        ...safe
+    } = user;
+    return safe;
 }

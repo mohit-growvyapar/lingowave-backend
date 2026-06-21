@@ -1,6 +1,7 @@
 import { Controller, Get, Post, Body, UseGuards, Request } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CoinsService } from './coins.service';
+import { AmountDto } from './dto/amount.dto';
 
 @Controller('coins')
 export class CoinsController {
@@ -14,13 +15,13 @@ export class CoinsController {
 
   @UseGuards(JwtAuthGuard)
   @Post('add')
-  addCoins(@Request() req, @Body() body: { amount: number }) {
+  addCoins(@Request() req, @Body() body: AmountDto) {
     return this.coinsService.addCoins(req.user.id, body.amount);
   }
 
   @UseGuards(JwtAuthGuard)
   @Post('deduct')
-  deductCoins(@Request() req, @Body() body: { amount: number }) {
+  deductCoins(@Request() req, @Body() body: AmountDto) {
     return this.coinsService.deductCoins(req.user.id, body.amount);
   }
 

@@ -1,9 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { UsersService } from '../users/users.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class CoinsService {
-  constructor(private usersService: UsersService) {}
+  constructor(
+    private usersService: UsersService,
+    private notificationsService: NotificationsService,
+  ) {}
 
   async getCoins(userId: number) {
     const user = await this.usersService.findById(userId);
@@ -77,6 +81,15 @@ export class CoinsService {
       lastActiveDate: new Date(),
       coins: user.coins + coinsEarned,
     });
+
+    await this.notificationsService.sendToUser(
+      userId,
+      newStreak > 1 ? `🔥 ${newStreak}-day streak!` : 'Streak started! 🔥',
+      newStreak > 1
+        ? `You earned ${coinsEarned} coins. Keep it going tomorrow!`
+        : `You earned ${coinsEarned} coins. Come back tomorrow to build your streak!`,
+      { type: 'streak', streakDays: String(newStreak) },
+    );
 
     return {
       streakDays: updated?.streakDays,

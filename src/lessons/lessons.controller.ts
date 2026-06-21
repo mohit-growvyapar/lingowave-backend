@@ -1,6 +1,8 @@
 import { Controller, Get, Post, Body, Param, UseGuards, Request } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { AdminGuard } from '../auth/admin.guard';
 import { LessonsService } from './lessons.service';
+import { CompleteLessonDto } from './dto/complete-lesson.dto';
 
 @Controller('lessons')
 export class LessonsController {
@@ -35,19 +37,21 @@ export class LessonsController {
   completeLesson(
     @Request() req,
     @Param('id') id: string,
-    @Body() body: { score: number; chapterId?: number },
+    @Body() body: CompleteLessonDto,
   ) {
     return this.lessonsService.completeLesson(
       req.user.id, +id, body.score, body.chapterId
     );
   }
 
-  // Seed endpoints — keep at bottom
+  // Seed endpoints — admin-only, keep at bottom
+  @UseGuards(AdminGuard)
   @Post('seed/chapter')
   createChapter(@Body() body: any) {
     return this.lessonsService.createChapter(body);
   }
 
+  @UseGuards(AdminGuard)
   @Post('seed/lesson')
   createLesson(@Body() body: any) {
     return this.lessonsService.createLesson(body);
