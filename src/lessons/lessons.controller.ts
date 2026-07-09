@@ -3,6 +3,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AdminGuard } from '../auth/admin.guard';
 import { LessonsService } from './lessons.service';
 import { CompleteLessonDto } from './dto/complete-lesson.dto';
+import { CompleteSpeakingDto } from './dto/complete-speaking.dto';
 
 @Controller('lessons')
 export class LessonsController {
@@ -30,6 +31,25 @@ export class LessonsController {
   @Get('progress')
   getUserProgress(@Request() req) {
     return this.lessonsService.getUserProgressForRestore(req.user.id);
+  }
+
+  // NOTE: declared BEFORE ':id/complete' so 'speaking' is never captured
+  // as an :id parameter.
+  @UseGuards(JwtAuthGuard)
+  @Post('speaking/complete')
+  completeSpeaking(@Request() req, @Body() body: CompleteSpeakingDto) {
+    return this.lessonsService.completeSpeaking(
+      req.user.id,
+      body.chapterId,
+      body.lessonId,
+      body.score ?? 0,
+    );
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('speaking/progress')
+  getSpeakingProgress(@Request() req) {
+    return this.lessonsService.getSpeakingProgress(req.user.id);
   }
 
   @UseGuards(JwtAuthGuard)

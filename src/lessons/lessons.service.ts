@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { Chapter } from './chapter.entity';
 import { Lesson } from './lesson.entity';
 import { UserProgress } from './user-progress.entity';
+import { SpeakingProgress } from './speaking-progress.entity';
 import { UsersService } from '../users/users.service';
 
 @Injectable()
@@ -15,6 +16,8 @@ export class LessonsService {
     private lessonRepo: Repository<Lesson>,
     @InjectRepository(UserProgress)
     private progressRepo: Repository<UserProgress>,
+    @InjectRepository(SpeakingProgress)
+    private speakingRepo: Repository<SpeakingProgress>,
     private usersService: UsersService,
   ) {}
 
@@ -251,4 +254,46 @@ async completeLesson(
     where: { userId },
   });
 }
+
+  // ── Speaking practice (v2.0) ──────────────────────────────────────────────
+
+  // Upsert a speaking completion for a lesson. Idempotent: repeat practice
+  // bumps timesPracticed and keeps the best score.
+  async completeSpeaking(
+    userId: number,
+    chapterId: number,
+    lessonId: number,
+    score = 0,
+  ) {
+    let record = await this.speakingRepo.findOne({
+      where: { userId, chapterId, lessonId },
+    });
+
+    if (record) {
+      record.timesPracticed += 1;
+      record.bestScore = Math.max(record.bestScore, score);
+      record.completed = true;
+      await this.speakingRepo.save(record);
+    } else {
+      record = this.speakingRepo.create({
+        userId,
+        chapterId,
+        lessonId,
+        completed: true,
+        bestScore: score,
+        timesPracticed: 1,
+      });
+      await this.speakingRepo.save(record);
+    }
+
+    return { success: true, chapterId, lessonId, bestScore: record.bestScore };
+  }
+
+  // Full list for restore-on-login on a fresh device.
+  async getSpeakingProgress(userId: number) {
+    return this.speakingRepo.find({
+      where: { userId, completed: true },
+      select: ['chapterId', 'lessonId', 'bestScore', 'timesPracticed'],
+    });
+  }
 }
