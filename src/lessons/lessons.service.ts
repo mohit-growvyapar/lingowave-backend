@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Chapter } from './chapter.entity';
@@ -9,6 +13,18 @@ import { UsersService } from '../users/users.service';
 
 @Injectable()
 export class LessonsService {
+  /**
+   * Minimum percentage that counts as passing a lesson. Must match the app's
+   * own pass mark (ScoreScreen `_ipa`, 60%) — if the server were stricter, a
+   * lesson the user passed in the app would sync back as incomplete and be
+   * lost on reinstall.
+   */
+  static readonly PASS_SCORE = 60;
+
+  /** The shipped course is 45 chapters; nothing beyond it can be completed. */
+  static readonly MAX_CHAPTER_ID = 45;
+  static readonly MAX_LESSON_ID = 2000;
+
   constructor(
     @InjectRepository(Chapter)
     private chapterRepo: Repository<Chapter>,
@@ -116,6 +132,20 @@ async completeLesson(
     if (!lesson) {
       const targetChapterId = chapterId || 1;
 
+      // The course content ships inside the app, so unknown ids are backfilled
+      // here as placeholders. Bound them to the real course: without this a
+      // client could drive unlimited row creation with arbitrary ids.
+      if (
+        !Number.isInteger(lessonId) ||
+        lessonId < 1 ||
+        lessonId > LessonsService.MAX_LESSON_ID ||
+        !Number.isInteger(targetChapterId) ||
+        targetChapterId < 1 ||
+        targetChapterId > LessonsService.MAX_CHAPTER_ID
+      ) {
+        throw new BadRequestException('Unknown lesson');
+      }
+
       // ── Create chapter if not exists ──────────────────
       const chapter = await this.chapterRepo.findOne({
         where: { id: targetChapterId }
@@ -172,17 +202,22 @@ async completeLesson(
     });
     const isFirstCompletion = !progress?.completed;
 
+    // Passing is the only thing that completes a lesson, for every lesson type.
+    // A first attempt on a `lesson` used to be marked complete whatever the
+    // score, so a failed run still counted and unlocked what followed.
+    const passed = score >= LessonsService.PASS_SCORE;
+
     if (progress) {
       progress.timesAttempted += 1;
       progress.score = Math.max(progress.score, score);
-      if (!progress.completed && score >= 70) {
+      if (!progress.completed && passed) {
         progress.completed = true;
         progress.xpEarned = lesson.xpReward;
         progress.coinsEarned = lesson.coinsReward;
       }
       await this.progressRepo.save(progress);
     } else {
-      const completed = lesson.type === 'lesson' ? true : score >= 70;
+      const completed = passed;
       progress = this.progressRepo.create({
         userId,
         lessonId,

@@ -57,6 +57,51 @@ $ npm run test:e2e
 $ npm run test:cov
 ```
 
+## Security configuration
+
+Copy `.env.example` to `.env` and fill it in. Three variables gate the paid
+side of the product and must be set in production.
+
+### The rule
+
+**Anything the user pays for or earns is decided here, never by the app.** The
+Flutter client ships all 45 chapters inside the APK, so a rooted device can
+change any local flag. Treat every request body as attacker-controlled.
+
+Concretely:
+
+- `users.isPremium` is written **only** by `SubscriptionsController`, which
+  asks RevenueCat. `POST /users/premium` ignores its request body. Do not add
+  another writer.
+- Coin amounts come from `CoinsService.REWARDS`, keyed by `source`. The
+  `amount` in the request is only ever an upper bound.
+- Lesson completion requires `score >= LessonsService.PASS_SCORE`.
+
+### Required setup
+
+| Variable | Where to get it | If unset |
+| --- | --- | --- |
+| `REVENUECAT_SECRET_KEY` | RevenueCat → Project settings → API keys → **secret** key | `POST /users/premium` returns 503; nobody gains premium server-side |
+| `REVENUECAT_WEBHOOK_SECRET` | Any random string; paste the same value into RevenueCat → Integrations → Webhooks → *Authorization header* | Refunds, chargebacks and expiries never revoke premium |
+| `ADMOB_SSV_ENFORCED` | `true` once AdMob SSV is wired up (see below) | Rewarded coins are deduplicated and capped daily, but accepted without Google's proof |
+
+Two dashboard URLs to register:
+
+- RevenueCat webhook → `https://<host>/webhooks/revenuecat`
+- AdMob rewarded ad unit → *Server-side verification* → `https://<host>/coins/admob-ssv`
+
+**Order matters for AdMob.** Register the SSV callback first and confirm rows
+are landing in `admob_rewards` (or that the logs are not full of
+`Rejected AdMob SSV callback`). Only then set `ADMOB_SSV_ENFORCED=true` — flip
+it early and users stop earning coins.
+
+### Known gap
+
+Paid chapter content still ships inside the free binary, so the server never
+authorizes content delivery. The premium flag is enforced, but a determined
+attacker who patches the APK still reaches the lessons. Closing that means
+serving chapter content from an entitlement-checked endpoint.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

@@ -32,14 +32,10 @@ export class UsersController {
     return this.usersService.getLeaderboard();
   }
 
-  @UseGuards(JwtAuthGuard)
-  @Post('premium')
-  async setPremium(@Request() req, @Body() body: { isPremium: boolean }) {
-    await this.usersService.update(req.user.id, {
-      isPremium: body.isPremium,
-    });
-    return { success: true, isPremium: body.isPremium };
-  }
+  // NOTE: `POST /users/premium` deliberately lives in SubscriptionsController.
+  // It must verify the entitlement with RevenueCat rather than store whatever
+  // the client claims, and keeping the only writer in one place stops the
+  // trusting version from being reintroduced here.
 
   @UseGuards(JwtAuthGuard)
   @Get('premium/status')

@@ -8,6 +8,7 @@ import { UsersModule } from './users/users.module';
 import { CoinsModule } from './coins/coins.module';
 import { LessonsModule } from './lessons/lessons.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 
 @Module({
   imports: [
@@ -50,6 +51,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     CoinsModule,
     LessonsModule,
     NotificationsModule,
+    SubscriptionsModule,
   ],
   providers: [
     // Apply the rate limiter to every route by default.
